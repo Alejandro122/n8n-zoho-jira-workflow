@@ -1,0 +1,351 @@
+{
+  "name": "Sheets→Zoho Billing (Estimate) + Gmail + Jira",
+  "nodes": [
+    {
+      "parameters": {
+        "triggerOn": "rowAdded"
+      },
+      "id": "56c4c5d8-7fde-4571-a501-f5cf899ccf5b",
+      "name": "Google Sheets Trigger",
+      "type": "n8n-nodes-base.googleSheetsTrigger",
+      "typeVersion": 1,
+      "position": [
+        -820,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "options": {
+          "include": "all"
+        },
+        "fields": {
+          "string": [
+            {
+              "name": "Cliente",
+              "value": "={{ $json['Cliente'] || $json['client'] || $json['E'] }}"
+            }
+          ]
+        }
+      },
+      "id": "8ae82c2e-e453-4cbc-ba42-117fa4ca0549",
+      "name": "Edit Fields",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 2,
+      "position": [
+        -580,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "requestMethod": "GET",
+        "url": "https://www.zohoapis.com/billing/v1/customers",
+        "sendQuery": true,
+        "queryParametersUi": {
+          "parameter": [
+            {
+              "name": "search_text",
+              "value": "={{$json.Cliente}}"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParametersUi": {
+          "parameter": [
+            {
+              "name": "X-com-zoho-billing-organizationid",
+              "value": "<YOUR_ORG_ID>"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        }
+      },
+      "id": "d2ec9465-0b08-4495-919f-2a07d0eac449",
+      "name": "HTTP Request",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -340,
+        -120
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "position",
+        "numberOfInputs": 2
+      },
+      "id": "f881cc37-f0a3-4e5f-bed7-fb9440ff6e7d",
+      "name": "Merge",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 2,
+      "position": [
+        -120,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "number": [
+            {
+              "value1": "={{ Array.isArray($json.data) ? $json.data.length : (Array.isArray($json.customers) ? $json.customers.length : 0) }}",
+              "operation": "equal",
+              "value2": 0
+            }
+          ]
+        },
+        "options": {
+          "convertTypes": true
+        }
+      },
+      "id": "e70a3483-0fd0-4b4f-ba56-5c415cd995de",
+      "name": "If",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        120,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "message": {
+          "toList": "tu-email@dominio.com",
+          "subject": "={{'Cliente no encontrado - ' + ($json.Cliente || 'Sin nombre')}}",
+          "message": "={{'<p>Estimado/a,</p><p>El cliente <b>' + ($json.Cliente || 'Sin nombre') + '</b> no existe en Zoho Billing.</p><p>Generado: ' + $now + '</p>'}}",
+          "options": {
+            "emailType": "html"
+          }
+        }
+      },
+      "id": "17456728-8e3d-4783-84c3-61438f9c14fd",
+      "name": "Send a message",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 1,
+      "position": [
+        360,
+        -160
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "options": {
+          "include": "all"
+        },
+        "fields": {
+          "string": [
+            {
+              "name": "customerId",
+              "value": "={{ $json.data?.[0]?.customer_id ?? $json.customers?.[0]?.customer_id ?? $json.data?.[0]?.id ?? $json.customers?.[0]?.id }}"
+            },
+            {
+              "name": "customerName",
+              "value": "={{$json['Cliente']}}"
+            },
+            {
+              "name": "subject",
+              "value": "={{ $json['Asunto'] || 'Venta de V.E. y adjuntos' }}"
+            },
+            {
+              "name": "notes",
+              "value": "={{ ($json['Descripción general del trabajo'] ? 'Trabajo: ' + $json['Descripción general del trabajo'] + '\\n' : '') + ($json['Clase de servicio solicitado'] ? 'Servicio: ' + $json['Clase de servicio solicitado'] : '') }}"
+            },
+            {
+              "name": "terms",
+              "value": "={{ $json['Términos y condiciones'] || '' }}"
+            },
+            {
+              "name": "itemName",
+              "value": "={{ $json['Clase de servicio solicitado'] || 'Servicio/Producto' }}"
+            }
+          ],
+          "number": [
+            {
+              "name": "quantity",
+              "value": "={{ Number($json['Cantidad'] || 1) }}"
+            },
+            {
+              "name": "rate",
+              "value": "={{ Number($json['Precio unitario'] || 0) }}"
+            }
+          ],
+          "other": [
+            {
+              "name": "currency",
+              "value": "={{ $json['Moneda'] || 'PYG' }}"
+            }
+          ]
+        }
+      },
+      "id": "4e30bbbb-c810-4c6d-a500-66ff52a08eb0",
+      "name": "Edit Fields1",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 2,
+      "position": [
+        360,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "requestMethod": "POST",
+        "url": "https://www.zohoapis.com/billing/v1/estimates",
+        "jsonParameters": true,
+        "bodyParametersJson": "{\n  \"customer_id\": \"{{$json.customerId}}\",\n  \"currency_code\": \"{{$json.currency || 'PYG'}}\",\n  \"subject\": \"{{$json.subject}}\",\n  \"line_items\": [\n    {\"name\": \"{{$json.itemName}}\", \"description\": \"{{$json.itemName}}\", \"quantity\": {{$json.quantity || 1}}, \"rate\": {{$json.rate || 0}}}\n  ],\n  \"notes\": \"{{$json.notes || ''}}\",\n  \"terms\": \"{{$json.terms || ''}}\"\n}",
+        "sendHeaders": true,
+        "headerParametersUi": {
+          "parameter": [
+            {
+              "name": "X-com-zoho-billing-organizationid",
+              "value": "<YOUR_ORG_ID>"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        }
+      },
+      "id": "87c61b93-5bba-4536-bd90-bce64a0aca9b",
+      "name": "HTTP Request1",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        600,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "issue",
+        "operation": "create",
+        "projectId": "",
+        "projectKey": "OPS",
+        "issueTypeId": "",
+        "issueTypeName": "Task",
+        "summary": "={{ 'Revisar presupuesto ' + ($json.subject || '') + ' / Cliente: ' + ($json.customerName || '') }}",
+        "additionalFields": {
+          "labels": [
+            "zoho",
+            "n8n",
+            "auto"
+          ],
+          "description": "={{ 'Presupuesto creado desde n8n. Cliente: ' + ($json.customerName || '') + '. Total estimado (si disponible): ' + String($json.rate * $json.quantity || 0) }}"
+        }
+      },
+      "id": "b1c3098b-333e-4db5-bb9b-66f9ef4515c7",
+      "name": "Create an issue",
+      "type": "n8n-nodes-base.jira",
+      "typeVersion": 2,
+      "position": [
+        840,
+        120
+      ]
+    }
+  ],
+  "connections": {
+    "Google Sheets Trigger": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Fields": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "HTTP Request": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Send a message",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Edit Fields1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Fields1": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request1": {
+      "main": [
+        [
+          {
+            "node": "Create an issue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {},
+  "version": 2
+}
